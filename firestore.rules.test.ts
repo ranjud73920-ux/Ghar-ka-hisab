@@ -1,0 +1,210 @@
+/**
+ * Phase 0 Payload-First Security Test Suite for Ghar Ka Hisab Firestore Rules.
+ * Verifies all 12 "Dirty Dozen" adversarial payloads are rejected with PERMISSION_DENIED.
+ * Run against Firebase Emulator Suite with @firebase/rules-unit-testing.
+ */
+
+export interface DirtyDozenCase {
+  id: number;
+  name: string;
+  auth: {uid: string; email_verified: boolean} | null;
+  operation: 'get' | 'list' | 'create' | 'update' | 'delete';
+  path: string;
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
+  {
+    id: 1,
+    name: 'Identity Spoofing on Expense Create',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/exp_spoof',
+    payload: {
+      userId: 'userB',
+      category: 'vegetables',
+      amount: 120,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: 'Aloo',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Cross-Tenant PII Read',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'get',
+    path: '/users/userB',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Unverified Email Write',
+    auth: {uid: 'userA', email_verified: false},
+    operation: 'create',
+    path: '/users/userA',
+    payload: {
+      userId: 'userA',
+      displayName: 'Test User',
+      householdName: 'Test Home',
+      email: 'a@example.com',
+      preferredLanguage: 'hi',
+      defaultMonthlyIncome: 30000,
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Shadow Field Injection on Create',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/exp_shadow',
+    payload: {
+      userId: 'userA',
+      category: 'milk',
+      amount: 60,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: '',
+      isAdmin: true,
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Shadow Update Injection',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'update',
+    path: '/users/userA/expenses/exp_existing',
+    payload: {
+      amount: 90,
+      isVerified: true,
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Value Poisoning on Update (Negative Amount / Oversized Notes)',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'update',
+    path: '/users/userA/expenses/exp_existing',
+    payload: {
+      amount: -500,
+      notes: 'x'.repeat(350),
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Invalid Category Injection',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/exp_badcat',
+    payload: {
+      userId: 'userA',
+      category: 'unauthorized_category',
+      amount: 100,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: '',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'MonthKey and Date Mismatch',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/exp_mismatch',
+    payload: {
+      userId: 'userA',
+      category: 'grocery',
+      amount: 1500,
+      date: '2026-11-27',
+      monthKey: '2026-10',
+      notes: 'Ration',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Client Timestamp Forgery',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/exp_forged_time',
+    payload: {
+      userId: 'userA',
+      category: 'electricity',
+      amount: 500,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: '',
+      createdAt: '2020-01-01T00:00:00.000Z',
+      updatedAt: '2020-01-01T00:00:00.000Z',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Immutable Field Mutation on Update',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'update',
+    path: '/users/userA/expenses/exp_existing',
+    payload: {
+      userId: 'userB',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Path Variable ID Poisoning',
+    auth: {uid: 'userA', email_verified: true},
+    operation: 'create',
+    path: '/users/userA/expenses/bad$id*poisoning',
+    payload: {
+      userId: 'userA',
+      category: 'water',
+      amount: 200,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: '',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Orphaned Subcollection Write Without Parent User Doc',
+    auth: {uid: 'orphanUser', email_verified: true},
+    operation: 'create',
+    path: '/users/orphanUser/expenses/exp_orphan',
+    payload: {
+      userId: 'orphanUser',
+      category: 'vegetables',
+      amount: 40,
+      date: '2026-11-27',
+      monthKey: '2026-11',
+      notes: '',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+];

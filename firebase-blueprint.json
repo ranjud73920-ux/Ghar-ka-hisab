@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private household account profile and language/income preferences for a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User display name."
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Household or family ledger title shown on dashboard and receipts."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "format": "email",
+          "description": "User email address (PII, strictly owner-only)."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["hi", "en"],
+          "maxLength": 5,
+          "description": "Active UI language preference (hi = Hindi default, en = English)."
+        },
+        "defaultMonthlyIncome": {
+          "type": "number",
+          "description": "Default monthly household income in INR (0 to 100000000) for savings calculation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "householdName",
+        "email",
+        "preferredLanguage",
+        "defaultMonthlyIncome",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A single household expense entry in Indian Rupees (INR).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "vegetables",
+            "electricity",
+            "rent",
+            "grocery",
+            "milk",
+            "gas",
+            "water",
+            "medicine",
+            "transport",
+            "other"
+          ],
+          "maxLength": 32,
+          "description": "Standard household expense category."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expense amount in INR (> 0 and <= 10000000)."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Year-month key (YYYY-MM) matching the first 7 chars of date."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional note describing the expense."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the expense was recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit."
+        }
+      },
+      "required": [
+        "userId",
+        "category",
+        "amount",
+        "date",
+        "monthKey",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlyBudget": {
+      "title": "MonthlyBudget",
+      "description": "Optional month-specific household income record for computing monthly savings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Year-month identifier (YYYY-MM) matching document ID."
+        },
+        "income": {
+          "type": "number",
+          "description": "Monthly household income in INR (>= 0 and <= 100000000)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional income/budget note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "userId",
+        "monthKey",
+        "income",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account profile containing PII (email) and household preferences."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": {
+        "$ref": "#/entities/Expense"
+      },
+      "description": "Private daily household expenses belonging to the parent user."
+    },
+    "/users/{userId}/monthlyBudgets/{monthId}": {
+      "schema": {
+        "$ref": "#/entities/MonthlyBudget"
+      },
+      "description": "Private monthly income targets keyed by YYYY-MM for calculating monthly savings."
+    }
+  }
+}

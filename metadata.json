@@ -1,0 +1,8 @@
+{
+  "name": "घर का हिसाब (Ghar Ka Hisab)",
+  "description": "आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और क्लाउड सिंक। Modern Home Expense Manager PWA with Hindi & English support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
