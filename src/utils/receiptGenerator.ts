@@ -42,10 +42,11 @@ export function computeReceiptData(
   householdName: string,
   monthlyIncome: number,
   mode: 'summary' | 'detailed',
+  dailyDate?: string,
 ): ReceiptData {
   const monthKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
   const filtered = expenses
-    .filter((e) => e.monthKey === monthKey)
+    .filter((e) => (dailyDate ? e.date === dailyDate : e.monthKey === monthKey))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const totalsByCategory = new Map<ExpenseCategory, {total: number; count: number}>();
@@ -73,16 +74,21 @@ export function computeReceiptData(
     }
   }
 
+  const periodLabel = dailyDate
+    ? formatDisplayDate(dailyDate, lang)
+    : getMonthLabel(year, monthIndex, lang);
+  const effectiveIncomeForReceipt = dailyDate ? 0 : monthlyIncome;
+
   return {
     monthIndex,
     year,
-    monthLabel: getMonthLabel(year, monthIndex, lang),
+    monthLabel: periodLabel,
     householdName,
     categoryRows,
     expenses: filtered,
     grandTotal,
-    monthlyIncome,
-    monthlySavings: monthlyIncome > 0 ? monthlyIncome - grandTotal : 0,
+    monthlyIncome: effectiveIncomeForReceipt,
+    monthlySavings: effectiveIncomeForReceipt > 0 ? effectiveIncomeForReceipt - grandTotal : 0,
     mode,
   };
 }
@@ -130,7 +136,10 @@ export async function downloadReceiptPDF(
   lang: Language,
 ): Promise<void> {
   if (typeof document !== 'undefined' && document.fonts?.ready) {
-    await document.fonts.ready;
+    await Promise.race([
+      document.fonts.ready,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 350)),
+    ]);
   }
 
   const t = TRANSLATIONS[lang];

@@ -100,7 +100,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-3 sm:pt-5 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt={t.appName} className="h-10 w-10 rounded-xl shrink-0" />
+            <img src="/pwa-192x192.png" alt={t.appName} className="h-10 w-10 rounded-xl shrink-0" />
             <div>
               <h3 className="text-lg font-bold text-slate-900">{t.pwa.installGuideTitle}</h3>
               <p className="text-xs text-slate-500 mt-0.5">{t.pwa.installGuideSubtitle}</p>

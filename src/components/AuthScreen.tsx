@@ -8,12 +8,12 @@ import {
 } from 'lucide-react';
 import {TRANSLATIONS} from '../i18n/translations';
 import type {Language} from '../types';
-import {PWAInstallButton} from './PWAInstallButton';
 
 interface AuthScreenProps {
   lang: Language;
   onToggleLanguage: () => void;
   onSignIn: () => Promise<void>;
+  onStartOffline: () => void;
   loading: boolean;
   error: string | null;
 }
@@ -22,6 +22,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   lang,
   onToggleLanguage,
   onSignIn,
+  onStartOffline,
   loading,
   error,
 }) => {
@@ -40,7 +41,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
           <img
-            src="/icon.svg"
+            src="/pwa-192x192.png"
             alt={t.appName}
             className="h-9 w-9 rounded-xl shadow-xs"
           />
@@ -50,7 +51,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <PWAInstallButton lang={lang} variant="compact" />
           <button
             type="button"
             onClick={onToggleLanguage}
@@ -99,9 +99,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm">
               <div className="flex items-center gap-3.5 mb-6">
                 <img
-                  src="/icon.svg"
+                  src="/pwa-192x192.png"
                   alt={t.appName}
-                  className="h-12 w-12 rounded-2xl"
+                  className="h-12 w-12 rounded-2xl shadow-xs"
                 />
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">{t.appName}</h2>
@@ -171,6 +171,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   />
                 </svg>
                 <span>{loading ? t.auth.signingIn : t.auth.continueGoogle}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onStartOffline}
+                className="mt-3 w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm sm:text-base font-semibold text-blue-800 hover:bg-blue-100 active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <WifiOff className="h-4 w-4 shrink-0" />
+                <span>
+                  {lang === 'hi'
+                    ? 'बिना इंटरनेट शुरू करें (ऑफ़लाइन मोड)'
+                    : 'Start Without Internet (Offline Mode)'}
+                </span>
               </button>
             </div>
           </div>

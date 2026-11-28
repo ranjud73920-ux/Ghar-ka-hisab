@@ -11,9 +11,17 @@ export function usePWAInstall() {
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
+    const isNativeCapacitor = Boolean(
+      (window as unknown as {Capacitor?: {isNativePlatform?: () => boolean}}).Capacitor
+        ?.isNativePlatform?.(),
+    );
     const isStandalone =
+      isNativeCapacitor ||
       window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as {standalone?: boolean}).standalone === true;
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.matchMedia('(display-mode: minimal-ui)').matches ||
+      (window.navigator as unknown as {standalone?: boolean}).standalone === true ||
+      document.referrer.includes('android-app://');
     setIsInstalled(isStandalone);
 
     const userAgent = window.navigator.userAgent.toLowerCase();

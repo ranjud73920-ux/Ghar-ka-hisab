@@ -33,6 +33,7 @@ interface SettingsViewProps {
   profile: UserProfile | null;
   expenses: Expense[];
   budgets: Record<string, MonthlyBudget>;
+  isOfflineMode: boolean;
   onChangeLanguage: (lang: Language) => void;
   onSaveProfile: (updates: {
     displayName: string;
@@ -40,6 +41,7 @@ interface SettingsViewProps {
     defaultMonthlyIncome: number;
   }) => Promise<void>;
   onRestoreBackup: (payload: BackupPayload) => Promise<number>;
+  onConnectCloud: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -49,9 +51,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   profile,
   expenses,
   budgets,
+  isOfflineMode,
   onChangeLanguage,
   onSaveProfile,
   onRestoreBackup,
+  onConnectCloud,
   onSignOut,
   onToast,
 }) => {
@@ -186,7 +190,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">{t.settings.accountSection}</h2>
-            <p className="text-xs sm:text-sm text-slate-500">{profile?.email}</p>
+            <p className="text-xs sm:text-sm text-slate-500">
+              {isOfflineMode
+                ? lang === 'hi'
+                  ? 'ऑफ़लाइन डिवाइस मोड (डेटा आपके फ़ोन में सुरक्षित है)'
+                  : 'Offline Device Mode (Saved locally on this device)'
+                : profile?.email}
+            </p>
           </div>
         </div>
 
@@ -260,7 +270,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="submit"
               disabled={savingProfile}
@@ -270,14 +280,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span>{t.actions.save}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-5 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>{t.actions.signOut}</span>
-            </button>
+            {isOfflineMode ? (
+              <button
+                type="button"
+                onClick={onConnectCloud}
+                className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-sm font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer"
+              >
+                <span>
+                  {lang === 'hi'
+                    ? 'Google क्लाउड बैकअप जोड़ें (वैकल्पिक)'
+                    : 'Connect Google Cloud Sync (Optional)'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-5 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>{t.actions.signOut}</span>
+              </button>
+            )}
           </div>
         </form>
       </section>
@@ -326,32 +350,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* 4. Mobile App Installation (PWA) */}
-      <section className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-            <Smartphone className="h-5 w-5" />
-          </div>
-          <div className="flex-1">
-            <h2 className="text-lg font-bold text-slate-900">{t.settings.pwaSection}</h2>
-            <p className="mt-1 text-sm text-slate-600">{t.settings.pwaDesc}</p>
+      {/* 4. Mobile App Installation (only shown in browser before installing) */}
+      {!isInstalled && (
+        <section className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+              <Smartphone className="h-5 w-5" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-lg font-bold text-slate-900">{t.settings.pwaSection}</h2>
+              <p className="mt-1 text-sm text-slate-600">{t.settings.pwaDesc}</p>
 
-            <div className="mt-4">
-              {isInstalled ? (
-                <p className="text-sm font-semibold text-emerald-700">{t.settings.pwaInstalled}</p>
-              ) : (
-                <div className="space-y-3 max-w-md">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <PWAInstallButton lang={lang} variant="full" />
-                    <PWAInstallButton lang={lang} variant="compact" alwaysOpenGuide />
-                  </div>
-                  <p className="text-xs text-slate-500">{t.settings.pwaManualHint}</p>
+              <div className="mt-4 space-y-3 max-w-md">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <PWAInstallButton lang={lang} variant="full" />
+                  <PWAInstallButton lang={lang} variant="compact" alwaysOpenGuide />
                 </div>
-              )}
+                <p className="text-xs text-slate-500">{t.settings.pwaManualHint}</p>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 5. Privacy Policy */}
       <section className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6">

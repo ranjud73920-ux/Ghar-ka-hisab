@@ -3,31 +3,66 @@ import {getAuth, GoogleAuthProvider} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
+  getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firestore with multi-tab persistent IndexedDB cache for full offline expense entry & sync
-export const db = initializeFirestore(
-  app,
-  {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  },
-  firebaseConfig.firestoreDatabaseId,
-);
+function createResilientFirestore(): Firestore {
+  const dbId = firebaseConfig.firestoreDatabaseId;
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      dbId,
+    );
+  } catch {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache(),
+        },
+        dbId,
+      );
+    } catch {
+      try {
+        return initializeFirestore(
+          app,
+          {
+            localCache: memoryLocalCache(),
+          },
+          dbId,
+        );
+      } catch {
+        return getFirestore(app, dbId);
+      }
+    }
+  }
+}
+
+// Initialize Firestore with multi-tab persistent IndexedDB cache and safe fallbacks for all mobile browsers
+export const db = createResilientFirestore();
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({prompt: 'select_account'});
 
-// Startup Firestore connectivity validation
+// Startup Firestore connectivity validation (runs only when online)
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

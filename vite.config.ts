@@ -12,19 +12,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
         manifest: {
           id: '/',
           name: 'घर का हिसाब (Ghar Ka Hisab)',
           short_name: 'घर का हिसाब',
           description:
-            'आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और क्लाउड सिंक।',
+            'आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और ऑफ़लाइन सुविधा।',
           theme_color: '#15803D',
           background_color: '#F8FAFC',
           display: 'standalone',
@@ -54,9 +47,36 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          clientsClaim: true,
+          skipWaiting: true,
+          cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
+          globIgnores: ['**/assets/aistudio/**'],
+          ignoreURLParametersMatching: [/.*/],
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              // Cache valid same-origin HTTP 200 app assets for reliable offline loading (never opaque redirects)
+              urlPattern: ({sameOrigin, url}) =>
+                sameOrigin &&
+                !url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/@') &&
+                !url.pathname.startsWith('/assets/aistudio/'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'ghar-ka-hisab-app-v3',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -89,7 +109,8 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
+          navigateFallback: 'index.html',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -111,6 +132,9 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      target: 'es2020',
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

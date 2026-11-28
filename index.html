@@ -6,12 +6,12 @@
     <title>घर का हिसाब (Ghar Ka Hisab)</title>
     <meta
       name="description"
-      content="आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और क्लाउड सिंक। Modern Home Expense Manager PWA with Hindi & English support."
+      content="आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और ऑफ़लाइन सुविधा। Modern Home Expense Manager PWA with Hindi & English support."
     />
     <meta property="og:title" content="घर का हिसाब (Ghar Ka Hisab)" />
     <meta
       property="og:description"
-      content="आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और क्लाउड सिंक। Modern Home Expense Manager PWA with Hindi & English support."
+      content="आधुनिक घरेलू खर्च प्रबंधन ऐप — दैनिक खर्च, मासिक रिपोर्ट, डिजिटल रसीद और ऑफ़लाइन सुविधा।"
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -20,17 +20,63 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="घर का हिसाब" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <!-- Non-blocking Google Fonts so offline startup never hangs waiting for network -->
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="gkh-boot"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;background:#F8FAFC;color:#0F172A;"
+      >
+        <img
+          src="/pwa-192x192.png"
+          alt="घर का हिसाब"
+          width="76"
+          height="76"
+          style="border-radius:18px;box-shadow:0 8px 20px rgba(21,128,61,0.18);margin-bottom:14px;"
+        />
+        <div style="font-size:20px;font-weight:700;color:#15803D;">घर का हिसाब</div>
+        <div id="gkh-boot-msg" style="margin-top:6px;font-size:14px;color:#475569;">
+          ऐप खुल रहा है...
+        </div>
+        <div id="gkh-boot-recovery" style="display:none;margin-top:18px;max-width:320px;">
+          <p style="font-size:13px;color:#334155;line-height:1.5;margin-bottom:12px;">
+            ऐप लोड होने में समस्या आई है। कृपया नीचे बटन दबाकर रीलोड करें या Google Chrome में खोलें।
+          </p>
+          <button
+            type="button"
+            onclick="(function(){if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(w){w.unregister();});});}if('caches'in window){caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n);}));}).finally(function(){location.reload();});}else{location.reload();}})()"
+            style="background:#15803D;color:#FFFFFF;border:none;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer;"
+          >
+            रीलोड करें (ठीक करें)
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.setTimeout(function () {
+        if (!window.__GKH_APP_MOUNTED__) {
+          var box = document.getElementById('gkh-boot-recovery');
+          var msg = document.getElementById('gkh-boot-msg');
+          if (box) box.style.display = 'block';
+          if (msg) msg.textContent = 'लोड होने में समय लग रहा है';
+        }
+      }, 6000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

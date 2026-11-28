@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  Plus,
   Printer,
   Share2,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ interface ReceiptViewProps {
   selectedMonth: number;
   onChangeYear: (year: number) => void;
   onChangeMonth: (month: number) => void;
+  onAddExpense: () => void;
   onToast: (message: string) => void;
 }
 
@@ -42,9 +44,12 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
   selectedMonth,
   onChangeYear,
   onChangeMonth,
+  onAddExpense,
   onToast,
 }) => {
   const t = TRANSLATIONS[lang];
+  const [periodType, setPeriodType] = useState<'monthly' | 'daily'>('monthly');
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [mode, setMode] = useState<'summary' | 'detailed'>('summary');
   const [copied, setCopied] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -79,8 +84,19 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
         profile?.householdName || '',
         effectiveIncome,
         mode,
+        periodType === 'daily' ? selectedDate : undefined,
       ),
-    [expenses, selectedYear, selectedMonth, lang, profile?.householdName, effectiveIncome, mode],
+    [
+      expenses,
+      selectedYear,
+      selectedMonth,
+      lang,
+      profile?.householdName,
+      effectiveIncome,
+      mode,
+      periodType,
+      selectedDate,
+    ],
   );
 
   const plainTextReceipt = useMemo(
@@ -134,40 +150,81 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Controls (hidden on print) */}
-      <div className="no-print flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            {t.receipt.title}
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">{t.receipt.subtitle}</p>
+      <div className="no-print space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              {t.receipt.title}
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">{t.receipt.subtitle}</p>
+          </div>
+
+          {/* Monthly vs Daily receipt switcher */}
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setPeriodType('monthly')}
+              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                periodType === 'monthly'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {lang === 'hi' ? 'मासिक रसीद' : 'Monthly Receipt'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriodType('daily')}
+              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                periodType === 'daily'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {lang === 'hi' ? 'दैनिक रसीद' : 'Daily Receipt'}
+            </button>
+          </div>
         </div>
 
+        {/* Date / Month & Mode controls */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label={t.report.selectMonth}
-            value={selectedMonth}
-            onChange={(e) => onChangeMonth(Number(e.target.value))}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none cursor-pointer"
-          >
-            {MONTH_NAMES[lang].map((name, idx) => (
-              <option key={idx} value={idx}>
-                {name}
-              </option>
-            ))}
-          </select>
+          {periodType === 'monthly' ? (
+            <>
+              <select
+                aria-label={t.report.selectMonth}
+                value={selectedMonth}
+                onChange={(e) => onChangeMonth(Number(e.target.value))}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none cursor-pointer"
+              >
+                {MONTH_NAMES[lang].map((name, idx) => (
+                  <option key={idx} value={idx}>
+                    {name}
+                  </option>
+                ))}
+              </select>
 
-          <select
-            aria-label={t.report.selectYear}
-            value={selectedYear}
-            onChange={(e) => onChangeYear(Number(e.target.value))}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold font-mono tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none cursor-pointer"
-          >
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+              <select
+                aria-label={t.report.selectYear}
+                value={selectedYear}
+                onChange={(e) => onChangeYear(Number(e.target.value))}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold font-mono tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none cursor-pointer"
+              >
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <input
+              type="date"
+              aria-label={t.form.date}
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
+            />
+          )}
 
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
             <button
@@ -199,6 +256,14 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
       {!hasEntries ? (
         <div className="no-print rounded-2xl bg-white border border-slate-200 py-14 px-6 text-center">
           <p className="text-base font-semibold text-slate-800">{t.receipt.noReceiptData}</p>
+          <button
+            type="button"
+            onClick={onAddExpense}
+            className="mt-5 min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t.actions.addExpense}</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -211,6 +276,11 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
               <div className="p-6 sm:p-8">
                 {/* Receipt Heading */}
                 <div className="text-center pb-5 border-b border-dashed border-slate-300">
+                  <img
+                    src="/pwa-192x192.png"
+                    alt={t.receipt.receiptHeader}
+                    className="mx-auto mb-3 h-14 w-14 rounded-2xl"
+                  />
                   <h2 className="text-2xl font-bold text-slate-900">{t.receipt.receiptHeader}</h2>
                   {profile?.householdName &&
                     profile.householdName !== t.receipt.receiptHeader && (
@@ -303,11 +373,11 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
             <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
               <button
                 type="button"
-                onClick={handleCopy}
+                onClick={handlePrint}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 transition-colors cursor-pointer"
               >
-                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>{copied ? t.receipt.copied : t.receipt.copyReceipt}</span>
+                <Printer className="h-4 w-4" />
+                <span>{t.receipt.printReceipt}</span>
               </button>
 
               <button
@@ -334,11 +404,11 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
 
               <button
                 type="button"
-                onClick={handlePrint}
+                onClick={handleCopy}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <Printer className="h-4 w-4" />
-                <span>{t.receipt.printReceipt}</span>
+                {copied ? <Check className="h-4 w-4 text-emerald-700" /> : <Copy className="h-4 w-4" />}
+                <span>{copied ? t.receipt.copied : t.receipt.copyReceipt}</span>
               </button>
             </div>
 

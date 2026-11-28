@@ -1,0 +1,120 @@
+name: Build Ghar Ka Hisab Android Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build & Release Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check web app
+        run: npm run lint
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Add Android platform (Capacitor)
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Sync web assets to Android project
+        run: npx cap sync android
+
+      - name: Apply custom Ghar Ka Hisab icons & branding
+        run: node scripts/prepare-android-project.mjs
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK file for release
+        run: |
+          APK_SOURCE="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_SOURCE" ]; then
+            echo "ERROR: Debug APK not found at $APK_SOURCE"
+            exit 1
+          fi
+          cp "$APK_SOURCE" "Ghar-Ka-Hisab-Debug.apk"
+          ls -lh "Ghar-Ka-Hisab-Debug.apk"
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghar-Ka-Hisab-Debug-APK
+          path: Ghar-Ka-Hisab-Debug.apk
+          retention-days: 90
+
+      - name: Publish Debug APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: घर का हिसाब (Ghar Ka Hisab) - Android APK
+          make_latest: true
+          draft: false
+          prerelease: false
+          body: |
+            ## घर का हिसाब (Ghar Ka Hisab) — Android App (Debug APK)
+
+            ### सीधे मोबाइल में डाउनलोड करने का लिंक (Direct APK Download):
+            👉 **[Ghar-Ka-Hisab-Debug.apk डाउनलोड करें](https://github.com/${{ github.repository }}/releases/latest/download/Ghar-Ka-Hisab-Debug.apk)**
+
+            ### मोबाइल में इंस्टॉल करने के आसान तरीके:
+            1. ऊपर दिए गए **Ghar-Ka-Hisab-Debug.apk** लिंक पर दबाएँ और फ़ाइल डाउनलोड करें।
+            2. डाउनलोड पूरी होने पर फ़ाइल खोलें और **Install** दबाएँ।
+            3. अगर फ़ोन "Install unknown apps / अज्ञात स्रोत" की अनुमति मांगे, तो **Allow / अनुमति दें** चालू करें।
+            4. अब होम स्क्रीन पर **घर का हिसाब** ऐप तैयार है — यह **100% बिना इंटरनेट (ऑफ़लाइन)** भी काम करता है!
+          files: |
+            Ghar-Ka-Hisab-Debug.apk
+
+      - name: Print Direct APK Download Link in Summary
+        run: |
+          {
+            echo "## ✅ घर का हिसाब (Ghar Ka Hisab) Debug APK तैयार है!"
+            echo ""
+            echo "### 📥 Direct APK Download Link:"
+            echo "https://github.com/${{ github.repository }}/releases/latest/download/Ghar-Ka-Hisab-Debug.apk"
+            echo ""
+            echo "### 📦 GitHub Releases Page:"
+            echo "https://github.com/${{ github.repository }}/releases/tag/latest"
+          } >> "$GITHUB_STEP_SUMMARY"

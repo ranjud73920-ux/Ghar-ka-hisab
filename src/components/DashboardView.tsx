@@ -4,6 +4,7 @@ import {
   CloudUpload,
   Pencil,
   Plus,
+  Printer,
   Wallet,
 } from 'lucide-react';
 import {CATEGORY_MAP, EXPENSE_CATEGORIES, getCategoryLabel} from '../data/categories';
@@ -15,7 +16,6 @@ import {
   TRANSLATIONS,
 } from '../i18n/translations';
 import type {Expense, ExpenseCategory, Language, MonthlyBudget, UserProfile} from '../types';
-import {AndroidInstallBanner} from './AndroidInstallBanner';
 
 interface DashboardViewProps {
   lang: Language;
@@ -26,6 +26,7 @@ interface DashboardViewProps {
   onEditExpense: (expense: Expense) => void;
   onOpenIncomeModal: (monthKey: string) => void;
   onViewAllHistory: () => void;
+  onOpenReceipt: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -37,6 +38,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onEditExpense,
   onOpenIncomeModal,
   onViewAllHistory,
+  onOpenReceipt,
 }) => {
   const t = TRANSLATIONS[lang];
   const todayISO = getTodayISO();
@@ -112,14 +114,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={onAddExpense}
-          className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-base font-semibold text-white hover:bg-emerald-800 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-        >
-          <Plus className="h-5 w-5" />
-          <span>{t.actions.addExpense}</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenReceipt}
+            className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer className="h-4 w-4" />
+            <span>{lang === 'hi' ? 'रसीद / प्रिंट' : 'Receipt / Print'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onAddExpense}
+            className="flex-1 sm:flex-initial min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-base font-semibold text-white hover:bg-emerald-800 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+          >
+            <Plus className="h-5 w-5" />
+            <span>{t.actions.addExpense}</span>
+          </button>
+        </div>
       </div>
 
       {/* 4-Column KPI Grid */}
@@ -339,9 +352,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </section>
       </div>
-
-      {/* Android Home Screen Install Banner (auto-hidden when already installed) */}
-      <AndroidInstallBanner lang={lang} />
     </div>
   );
 };

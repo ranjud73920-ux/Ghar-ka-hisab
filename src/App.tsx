@@ -15,7 +15,6 @@ import {
   Plus,
   Settings,
 } from 'lucide-react';
-import {AuthScreen} from './components/AuthScreen';
 import {DashboardView} from './components/DashboardView';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {ExpenseFormModal} from './components/ExpenseFormModal';
@@ -23,7 +22,6 @@ import {ExpenseHistoryView} from './components/ExpenseHistoryView';
 import {IncomeModal} from './components/IncomeModal';
 import {MonthlyReportView} from './components/MonthlyReportView';
 import {OfflineIndicator} from './components/OfflineIndicator';
-import {PWAInstallButton} from './components/PWAInstallButton';
 import {ReceiptView} from './components/ReceiptView';
 import {SettingsView} from './components/SettingsView';
 import {auth, googleProvider} from './firebase';
@@ -40,6 +38,24 @@ import {
   updateExpense,
   updateUserProfile,
 } from './services/firestoreService';
+import {
+  addOfflineExpense,
+  clearOfflineLedger,
+  deleteOfflineExpense,
+  getCachedCloudBudgets,
+  getCachedCloudExpenses,
+  getCachedCloudProfile,
+  getOfflineBudgets,
+  getOfflineExpenses,
+  getOfflineProfile,
+  restoreOfflineBackup,
+  saveOfflineBudget,
+  saveOfflineProfile,
+  setCachedCloudBudgets,
+  setCachedCloudExpenses,
+  setCachedCloudProfile,
+  updateOfflineExpense,
+} from './services/localStorageService';
 import type {
   ActiveTab,
   BackupPayload,
@@ -65,14 +81,16 @@ function getInitialLanguage(): Language {
 function GharKaHisabApp() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
   const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [profileReady, setProfileReady] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [budgets, setBudgets] = useState<Record<string, MonthlyBudget>>({});
+  // Instant 0ms offline-first hydration: dashboard is immediately usable even with zero internet!
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    getOfflineProfile(getInitialLanguage()),
+  );
+  const [expenses, setExpenses] = useState<Expense[]>(() => getOfflineExpenses());
+  const [budgets, setBudgets] = useState<Record<string, MonthlyBudget>>(() =>
+    getOfflineBudgets(),
+  );
   const [runtimeError, setRuntimeError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -88,7 +106,6 @@ function GharKaHisabApp() {
 
   const t = TRANSLATIONS[lang];
 
-  // Propagate fatal Firestore errors to ErrorBoundary
   if (runtimeError) {
     throw runtimeError;
   }
@@ -112,17 +129,44 @@ function GharKaHisabApp() {
     }
   }, [lang]);
 
-  // Listen to Firebase Auth state
+  // Background Firebase Auth listener (never blocks UI or requires internet!)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
-      setAuthReady(true);
 
       if (!firebaseUser) {
-        setProfile(null);
-        setExpenses([]);
-        setBudgets({});
-        setProfileReady(false);
+        setCloudReady(false);
+        setProfile(getOfflineProfile(getInitialLanguage()));
+        setExpenses(getOfflineExpenses());
+        setBudgets(getOfflineBudgets());
+        return;
+      }
+
+      // Immediately hydrate cached cloud data so signed-in users see everything in 0ms offline
+      const cachedProf = getCachedCloudProfile(firebaseUser.uid);
+      if (cachedProf) setProfile(cachedProf);
+      const cachedExps = getCachedCloudExpenses(firebaseUser.uid);
+      if (cachedExps.length > 0) setExpenses(cachedExps);
+      const cachedBuds = getCachedCloudBudgets(firebaseUser.uid);
+      if (Object.keys(cachedBuds).length > 0) setBudgets(cachedBuds);
+
+      // If offline right now, immediately attach local-cache Firestore listeners without waiting for network
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!cachedProf) {
+          const fallbackProfile: UserProfile = {
+            userId: firebaseUser.uid,
+            displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
+            householdName: TRANSLATIONS[getInitialLanguage()].auth.defaultHousehold,
+            email: firebaseUser.email || '',
+            preferredLanguage: getInitialLanguage(),
+            defaultMonthlyIncome: 0,
+            createdAt: null,
+            updatedAt: null,
+          };
+          setProfile(fallbackProfile);
+          setCachedCloudProfile(firebaseUser.uid, fallbackProfile);
+        }
+        setCloudReady(true);
         return;
       }
 
@@ -133,40 +177,90 @@ function GharKaHisabApp() {
           TRANSLATIONS[getInitialLanguage()].auth.defaultHousehold,
         );
         setProfile(ensured);
+        setCachedCloudProfile(firebaseUser.uid, ensured);
         if (ensured.preferredLanguage === 'hi' || ensured.preferredLanguage === 'en') {
           setLang(ensured.preferredLanguage);
         }
-        setProfileReady(true);
-      } catch (err) {
-        setRuntimeError(err instanceof Error ? err : new Error(String(err)));
+
+        // Automatically upload any expenses recorded in offline device mode into cloud Firestore
+        const localExpenses = getOfflineExpenses();
+        const localBudgets = getOfflineBudgets();
+        if (localExpenses.length > 0 || Object.keys(localBudgets).length > 0) {
+          await restoreBackupData(
+            firebaseUser.uid,
+            {
+              app: 'ghar-ka-hisab',
+              version: 1,
+              exportedAt: new Date().toISOString(),
+              householdName: ensured.householdName,
+              defaultMonthlyIncome: ensured.defaultMonthlyIncome,
+              expenses: localExpenses.map((e) => ({
+                category: e.category,
+                amount: e.amount,
+                date: e.date,
+                notes: e.notes,
+              })),
+              monthlyBudgets: Object.values(localBudgets).map((b) => ({
+                monthKey: b.monthKey,
+                income: b.income,
+                notes: b.notes,
+              })),
+            },
+            new Set(),
+          );
+          clearOfflineLedger();
+        }
+
+        setCloudReady(true);
+      } catch {
+        // Never crash app if network drops mid-sync; stay seamlessly operational
+        setCloudReady(true);
       }
     });
 
     return () => unsub();
   }, []);
 
-  // Attach real-time Firestore listeners ONLY after auth & parent user doc are ready
+  // Real-time Firestore listeners (serves IndexedDB cache offline & auto-syncs online)
   useEffect(() => {
-    if (!authReady || !user || !profileReady) return;
+    if (!user || !cloudReady) return;
 
     const unsubProfile = subscribeUserProfile(
       user.uid,
       (p) => {
-        if (p) setProfile(p);
+        if (p) {
+          setProfile(p);
+          setCachedCloudProfile(user.uid, p);
+        }
       },
-      (err) => setRuntimeError(err),
+      (err) => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        setRuntimeError(err);
+      },
     );
 
     const unsubExpenses = subscribeExpenses(
       user.uid,
-      (items) => setExpenses(items),
-      (err) => setRuntimeError(err),
+      (items) => {
+        setExpenses(items);
+        setCachedCloudExpenses(user.uid, items);
+      },
+      (err) => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        setRuntimeError(err);
+      },
     );
 
     const unsubBudgets = subscribeMonthlyBudgets(
       user.uid,
-      (map) => setBudgets(map),
-      (err) => setRuntimeError(err),
+      (map) => {
+        setBudgets(map);
+        setCachedCloudBudgets(user.uid, map);
+      },
+      (err) => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        setRuntimeError(err);
+      },
     );
 
     return () => {
@@ -174,36 +268,50 @@ function GharKaHisabApp() {
       unsubExpenses();
       unsubBudgets();
     };
-  }, [authReady, user, profileReady]);
+  }, [user, cloudReady]);
+
+  const isLocalOnly = !user;
 
   const handleChangeLanguage = useCallback(
     (nextLang: Language) => {
       setLang(nextLang);
-      if (user && profileReady) {
+      if (user && cloudReady) {
         void updateUserProfile(user.uid, {preferredLanguage: nextLang});
+      } else {
+        const updated = saveOfflineProfile({preferredLanguage: nextLang}, nextLang);
+        setProfile(updated);
       }
     },
-    [user, profileReady],
+    [user, cloudReady],
   );
 
   const handleToggleLanguage = useCallback(() => {
     handleChangeLanguage(lang === 'hi' ? 'en' : 'hi');
   }, [lang, handleChangeLanguage]);
 
-  const handleSignIn = async () => {
-    setSigningIn(true);
-    setAuthError(null);
+  const handleConnectCloud = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(
+        lang === 'hi'
+          ? 'क्लाउड बैकअप जोड़ने के लिए इंटरनेट चालू करें। ऑफ़लाइन हिसाब अभी भी काम कर रहा है।'
+          : 'Turn on internet to connect Google Cloud Backup. Offline mode continues working.',
+      );
+      return;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
+      showToast(
+        lang === 'hi'
+          ? 'Google क्लाउड बैकअप जुड़ गया!'
+          : 'Google Cloud Backup connected!',
+      );
     } catch (error: unknown) {
       const code = (error as {code?: string})?.code || '';
       if (code === 'auth/popup-blocked') {
-        setAuthError(t.auth.popupBlocked);
+        showToast(t.auth.popupBlocked);
       } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setAuthError(t.auth.loginFailed);
+        showToast(t.auth.loginFailed);
       }
-    } finally {
-      setSigningIn(false);
     }
   };
 
@@ -223,7 +331,17 @@ function GharKaHisabApp() {
   };
 
   const handleSubmitExpense = async (input: ExpenseInput, editingId?: string) => {
-    if (!user) return;
+    if (isLocalOnly) {
+      if (editingId) {
+        setExpenses(updateOfflineExpense(editingId, input));
+        showToast(t.form.expenseUpdated);
+      } else {
+        setExpenses(addOfflineExpense(input));
+        showToast(t.form.expenseAdded);
+      }
+      return;
+    }
+
     if (editingId) {
       await updateExpense(user.uid, editingId, input);
       showToast(t.form.expenseUpdated);
@@ -234,13 +352,22 @@ function GharKaHisabApp() {
   };
 
   const handleDeleteExpense = async (expenseId: string) => {
-    if (!user) return;
+    if (isLocalOnly) {
+      setExpenses(deleteOfflineExpense(expenseId));
+      showToast(t.form.expenseDeleted);
+      return;
+    }
     await deleteExpense(user.uid, expenseId);
     showToast(t.form.expenseDeleted);
   };
 
   const handleSaveMonthlyIncome = async (income: number, notes: string) => {
-    if (!user || !incomeModalMonthKey) return;
+    if (!incomeModalMonthKey) return;
+    if (isLocalOnly) {
+      setBudgets(saveOfflineBudget(incomeModalMonthKey, income, notes));
+      showToast(t.incomeModal.saved);
+      return;
+    }
     const existsAlready = budgets[incomeModalMonthKey] !== undefined;
     await saveMonthlyBudget(user.uid, incomeModalMonthKey, income, notes, existsAlready);
     showToast(t.incomeModal.saved);
@@ -251,12 +378,23 @@ function GharKaHisabApp() {
     householdName: string;
     defaultMonthlyIncome: number;
   }) => {
-    if (!user) return;
+    if (isLocalOnly) {
+      setProfile(saveOfflineProfile(updates, lang));
+      return;
+    }
     await updateUserProfile(user.uid, updates);
+    if (profile) {
+      setCachedCloudProfile(user.uid, {...profile, ...updates});
+    }
   };
 
   const handleRestoreBackup = async (payload: BackupPayload) => {
-    if (!user) return 0;
+    if (isLocalOnly) {
+      const res = restoreOfflineBackup(payload);
+      setExpenses(res.expenses);
+      setBudgets(res.budgets);
+      return res.count;
+    }
     const existingKeys = new Set(Object.keys(budgets));
     return restoreBackupData(user.uid, payload, existingKeys);
   };
@@ -266,32 +404,6 @@ function GharKaHisabApp() {
     setReportMonth(month);
     setActiveTab('receipt');
   };
-
-  // Loading state while auth initializes
-  if (!authReady || (user && !profileReady)) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
-        <img src="/icon.svg" alt={t.appName} className="h-14 w-14 rounded-2xl shadow-xs" />
-        <p className="mt-4 text-sm font-medium text-slate-600">{t.errors.loading}</p>
-      </div>
-    );
-  }
-
-  // Unauthenticated view
-  if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <OfflineIndicator lang={lang} />
-        <AuthScreen
-          lang={lang}
-          onToggleLanguage={handleToggleLanguage}
-          onSignIn={handleSignIn}
-          loading={signingIn}
-          error={authError}
-        />
-      </div>
-    );
-  }
 
   const navItems: {id: ActiveTab; label: string; icon: React.ComponentType<{className?: string}>}[] =
     [
@@ -321,7 +433,7 @@ function GharKaHisabApp() {
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-30">
         {/* Brand */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-100">
-          <img src="/icon.svg" alt={t.appName} className="h-9 w-9 rounded-xl" />
+          <img src="/pwa-192x192.png" alt={t.appName} className="h-9 w-9 rounded-xl shadow-xs" />
           <span className="text-lg font-bold tracking-tight text-slate-900 truncate">
             {t.appName}
           </span>
@@ -350,7 +462,7 @@ function GharKaHisabApp() {
           })}
         </nav>
 
-        {/* Sidebar Utilities: Language + PWA Install + User */}
+        {/* Sidebar Utilities: Language + User */}
         <div className="p-4 border-t border-slate-100 space-y-2.5">
           <button
             type="button"
@@ -361,24 +473,30 @@ function GharKaHisabApp() {
             <span>{t.switchLangLabel}</span>
           </button>
 
-          <PWAInstallButton lang={lang} variant="full" />
-
           <div className="pt-2 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-900 truncate">
-                {profile?.displayName || user.displayName}
+                {profile?.displayName || user?.displayName || t.appName}
               </p>
-              <p className="text-[11px] text-slate-500 truncate">{profile?.email || user.email}</p>
+              <p className="text-[11px] text-slate-500 truncate">
+                {isLocalOnly
+                  ? lang === 'hi'
+                    ? 'ऑफ़लाइन मोड'
+                    : 'Offline Mode'
+                  : profile?.email || user?.email}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              aria-label={t.actions.signOut}
-              title={t.actions.signOut}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+            {!isLocalOnly && (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                aria-label={t.actions.signOut}
+                title={t.actions.signOut}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -390,14 +508,13 @@ function GharKaHisabApp() {
         {/* Mobile Compact Sticky Top Bar (56px) */}
         <header className="no-print lg:hidden sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt={t.appName} className="h-8 w-8 rounded-lg shrink-0" />
+            <img src="/pwa-192x192.png" alt={t.appName} className="h-8 w-8 rounded-lg shrink-0" />
             <span className="text-base font-bold tracking-tight text-slate-900 truncate">
               {t.appName}
             </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton lang={lang} variant="compact" />
             <button
               type="button"
               onClick={handleToggleLanguage}
@@ -421,6 +538,7 @@ function GharKaHisabApp() {
               onEditExpense={handleOpenEditExpense}
               onOpenIncomeModal={(mKey) => setIncomeModalMonthKey(mKey)}
               onViewAllHistory={() => setActiveTab('history')}
+              onOpenReceipt={() => setActiveTab('receipt')}
             />
           )}
 
@@ -459,6 +577,7 @@ function GharKaHisabApp() {
               selectedMonth={reportMonth}
               onChangeYear={setReportYear}
               onChangeMonth={setReportMonth}
+              onAddExpense={handleOpenAddExpense}
               onToast={showToast}
             />
           )}
@@ -469,9 +588,11 @@ function GharKaHisabApp() {
               profile={profile}
               expenses={expenses}
               budgets={budgets}
+              isOfflineMode={isLocalOnly}
               onChangeLanguage={handleChangeLanguage}
               onSaveProfile={handleSaveProfile}
               onRestoreBackup={handleRestoreBackup}
+              onConnectCloud={handleConnectCloud}
               onSignOut={handleSignOut}
               onToast={showToast}
             />
@@ -479,7 +600,7 @@ function GharKaHisabApp() {
         </main>
       </div>
 
-      {/* Mobile Floating Quick Add Button on Report/Receipt/Settings only if desired; kept strictly on History/Dashboard via inline CTAs to avoid mobile sticky clutter */}
+      {/* Mobile Floating Quick Add Button on Report/Receipt/Settings */}
       {activeTab !== 'dashboard' && activeTab !== 'history' && (
         <button
           type="button"

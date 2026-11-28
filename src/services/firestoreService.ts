@@ -46,6 +46,35 @@ function sanitizeIncome(income: number): number {
   return num;
 }
 
+/**
+ * Firestore write promises only resolve after server acknowledgment.
+ * When offline (or on slow mobile data), writes commit to IndexedDB local cache immediately
+ * and trigger local onSnapshot listeners right away. This helper prevents UI modals from freezing
+ * while still catching real permission errors when online.
+ */
+async function commitOfflineSafe(
+  writePromise: Promise<void>,
+  operationType: OperationType,
+  path: string,
+): Promise<void> {
+  const guarded = writePromise.catch((error) => {
+    handleFirestoreError(error, operationType, path);
+  });
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    // Queued locally in Firestore persistent cache; will auto-sync when internet returns
+    void guarded;
+    return;
+  }
+
+  await Promise.race([
+    guarded,
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 1800);
+    }),
+  ]);
+}
+
 export async function ensureUserProfile(
   user: User,
   preferredLanguage: Language,
@@ -217,8 +246,8 @@ export async function addExpense(uid: string, input: ExpenseInput): Promise<stri
   const notes = sanitizeString(input.notes || '', SCHEMA_LIMITS.NOTES_MAX);
   const monthKey = input.date.slice(0, 7);
 
-  try {
-    await setDoc(newDocRef, {
+  await commitOfflineSafe(
+    setDoc(newDocRef, {
       userId: uid,
       category: input.category,
       amount,
@@ -227,11 +256,11 @@ export async function addExpense(uid: string, input: ExpenseInput): Promise<stri
       notes,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-    return newDocRef.id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+    }),
+    OperationType.CREATE,
+    path,
+  );
+  return newDocRef.id;
 }
 
 export async function updateExpense(
@@ -253,28 +282,24 @@ export async function updateExpense(
   const notes = sanitizeString(input.notes || '', SCHEMA_LIMITS.NOTES_MAX);
   const monthKey = input.date.slice(0, 7);
 
-  try {
-    await updateDoc(docRef, {
+  await commitOfflineSafe(
+    updateDoc(docRef, {
       category: input.category,
       amount,
       date: input.date,
       monthKey,
       notes,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    }),
+    OperationType.UPDATE,
+    path,
+  );
 }
 
 export async function deleteExpense(uid: string, expenseId: string): Promise<void> {
   const path = `users/${uid}/expenses/${expenseId}`;
   const docRef = doc(db, 'users', uid, 'expenses', expenseId);
-  try {
-    await deleteDoc(docRef);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await commitOfflineSafe(deleteDoc(docRef), OperationType.DELETE, path);
 }
 
 export async function saveMonthlyBudget(
@@ -292,25 +317,29 @@ export async function saveMonthlyBudget(
   const safeIncome = sanitizeIncome(income);
   const safeNotes = sanitizeString(notes || '', SCHEMA_LIMITS.BUDGET_NOTES_MAX);
 
-  try {
-    if (existsAlready) {
-      await updateDoc(docRef, {
+  if (existsAlready) {
+    await commitOfflineSafe(
+      updateDoc(docRef, {
         income: safeIncome,
         notes: safeNotes,
         updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(docRef, {
+      }),
+      OperationType.UPDATE,
+      path,
+    );
+  } else {
+    await commitOfflineSafe(
+      setDoc(docRef, {
         userId: uid,
         monthKey,
         income: safeIncome,
         notes: safeNotes,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, existsAlready ? OperationType.UPDATE : OperationType.CREATE, path);
+      }),
+      OperationType.CREATE,
+      path,
+    );
   }
 }
 
@@ -344,11 +373,7 @@ export async function updateUserProfile(
     payload.defaultMonthlyIncome = sanitizeIncome(updates.defaultMonthlyIncome);
   }
 
-  try {
-    await updateDoc(docRef, payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await commitOfflineSafe(updateDoc(docRef, payload), OperationType.UPDATE, path);
 }
 
 export async function restoreBackupData(
